@@ -208,7 +208,15 @@ def _normalize_location(location: str) -> tuple[str, str | None]:
     Returns (country_for_dropleads, original_city_hint_or_None).
     """
     normalized = location.strip().lower()
-    country = _LOCATION_TO_COUNTRY.get(normalized)
+    
+    # [VALL Integration] Replaced brittle dict lookup with semantic edge resolution
+    try:
+        from deepline_gtm_agent.vall import resolve_location
+        country = resolve_location(location)
+    except ImportError:
+        # Fallback to brittle legacy method
+        country = _LOCATION_TO_COUNTRY.get(normalized)
+        
     if country:
         # Keep original as hint for the response
         city_hint = location if normalized in _CITY_KEYWORDS else None
