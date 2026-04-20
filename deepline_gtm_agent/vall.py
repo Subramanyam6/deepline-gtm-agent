@@ -90,3 +90,39 @@ def resolve_location(location: str, threshold: float = 0.40) -> str | None:
     if best_score >= threshold:
         return CANONICAL_COUNTRIES[best_idx]
     return None
+
+def heal_schema(payload: dict, expected_keys: list, threshold: float = 0.3) -> dict:
+    """
+    Vector-Math Schema Healer.
+    Intercepts an unexpected API payload and maps its keys to the expected schema using 
+    semantic similarity. This prevents KeyErrors during tool execution when providers drift.
+    """
+    if not payload or not expected_keys or not model:
+        return payload
+    
+    healed_payload = {}
+    expected_embeddings = model.encode(expected_keys)
+    
+    for key, value in payload.items():
+        if key in expected_keys:
+            healed_payload[key] = value
+            continue
+            
+        key_emb = get_embedding(key).reshape(1, -1)
+        similarities = cosine_similarity(key_emb, expected_embeddings)[0]
+        best_idx = np.argmax(similarities)
+        best_score = similarities[best_idx]
+        
+        if best_score >= threshold:
+            mapped_key = expected_keys[best_idx]
+            # Handle nested objects like {"headcount": {"total": 250}}
+            if isinstance(value, dict) and "total" in value:
+                healed_payload[mapped_key] = value["total"]
+            elif isinstance(value, dict) and "value" in value:
+                healed_payload[mapped_key] = value["value"]
+            else:
+                healed_payload[mapped_key] = value
+        else:
+            healed_payload[key] = value
+            
+    return healed_payload
